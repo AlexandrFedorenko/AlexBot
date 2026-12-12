@@ -2,64 +2,43 @@ import axios, { AxiosError } from 'axios';
 import { translate } from '@vitalets/google-translate-api';
 import { BotContext, ZodiacSign, HoroscopeResponse } from '../types';
 import { config } from '../config/env';
+import { Lang, t } from '../utils/i18n';
 
 /**
- * Get horoscope by zodiac sign and day with translation into Russian.
+ * Daily horoscope for a zodiac sign, translated into the user's language.
  */
-export async function handleHoroscope(
-  ctx: BotContext,
-  sign: ZodiacSign,
-  day: string = 'today',
-  errorMessage: string
-): Promise<void> {
+export async function handleHoroscope(ctx: BotContext, lang: Lang, sign: ZodiacSign): Promise<void> {
   try {
-    const options = {
-      method: 'GET' as const,
+    const response = await axios.request<HoroscopeResponse>({
+      method: 'GET',
       url: config.apis.horoscope.url,
-      params: {
-        sign,
-        day
-      },
+      params: { sign, day: 'today' },
       headers: {
         'x-rapidapi-key': config.apis.horoscope.key,
-        'x-rapidapi-host': config.apis.horoscope.host
-      }
-    };
+        'x-rapidapi-host': config.apis.horoscope.host,
+      },
+      timeout: 15000,
+    });
 
-    const response = await axios.request<HoroscopeResponse>(options);
-
-    const apiData = response.data;
-    const horoscopeData = apiData?.data?.horoscope_data;
-    
+    const horoscopeData = response.data?.data?.horoscope_data;
     if (!horoscopeData) {
-      console.warn(`⚠️ API не вернул данных для знака: ${sign}`);
-      await ctx.reply('❌ Гороскоп временно недоступен. Пожалуйста, попробуйте позже.');
+      console.warn(`⚠️ Horoscope API returned no data for: ${sign}`);
+      await ctx.reply(t(lang, 'horoscope.unavailable'));
       return;
     }
 
-    let originalText = `✨ **Гороскоп для ${sign.toUpperCase()} на ${day}:**\n`;
-    originalText += `🔮 Предсказание: ${horoscopeData}\n`;
-
-    const { text: translatedText } = await translate(originalText, { to: 'ru' });
-    await ctx.reply(translatedText);
-
+    const { text: translated } = await translate(horoscopeData, { to: lang });
+    const signName = t(lang, `zodiac_buttons.${sign}`);
+    await ctx.reply(`${t(lang, 'horoscope.title', { sign: signName })}\n\n🔮 ${translated}`);
   } catch (error) {
     const axiosError = error as AxiosError<{ message?: string }>;
-    console.error('❌ Ошибка при получении гороскопа:', axiosError.response?.data || axiosError.message);
+    console.error('❌ Horoscope error:', axiosError.response?.data || axiosError.message);
 
-    if (
-      axiosError.response?.data?.message &&
-      typeof axiosError.response.data.message === 'string' &&
-      axiosError.response.data.message.includes('You have exceeded the MONTHLY quota')
-    ) {
-      await ctx.reply(
-        'Извините, мы используем бесплатную версию гороскопа, и лимит запросов исчерпан. Попробуйте завтра или в начале следующего месяца.'
-      );
+    const apiMessage = axiosError.response?.data?.message;
+    if (typeof apiMessage === 'string' && apiMessage.includes('exceeded the MONTHLY quota')) {
+      await ctx.reply(t(lang, 'horoscope.quota'));
     } else {
-      await ctx.reply(
-        errorMessage || '❌ Произошла ошибка при получении гороскопа. Попробуйте позже.'
-      );
+      await ctx.reply(t(lang, 'horoscope.error'));
     }
   }
 }
-

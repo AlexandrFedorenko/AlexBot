@@ -1,8 +1,9 @@
 import { Telegraf } from 'telegraf';
 import { config } from './config/env';
-import { loadTexts } from './config/texts';
 import { registerBotHandlers } from './handlers/bot.handlers';
-import { initializeScheduledMessages } from './services/scheduler.service';
+import { getLang } from './services/prefs.service';
+import { t } from './utils/i18n';
+import { initializeScheduledMessages, initializeFeatureJobs } from './services/scheduler.service';
 
 /**
  * Initialize and start the bot
@@ -11,18 +12,15 @@ async function startBot(): Promise<void> {
   // Initialize bot
   const bot = new Telegraf(config.bot.token);
 
-  // Load texts
-  const texts = loadTexts();
-
   // Register all handlers
-  registerBotHandlers(bot, texts);
+  registerBotHandlers(bot);
 
   // Global error handler: log and keep the bot running instead of crashing
   bot.catch(async (err, ctx) => {
     const errorMessage = err instanceof Error ? err.message : String(err);
     console.error(`[${new Date().toISOString()}] ❌ Error while handling update ${ctx.updateType}:`, errorMessage);
     try {
-      await ctx.reply('❌ Что-то пошло не так. Попробуйте ещё раз.');
+      await ctx.reply(t(await getLang(ctx.from?.id), 'common.generic_error'));
     } catch {
       // ignore: chat may be unavailable
     }
@@ -30,6 +28,7 @@ async function startBot(): Promise<void> {
 
   // Initialize scheduled messages
   initializeScheduledMessages(bot);
+  initializeFeatureJobs(bot);
 
   // Start bot
   try {

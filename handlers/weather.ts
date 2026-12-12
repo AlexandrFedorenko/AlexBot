@@ -1,143 +1,98 @@
 import axios from 'axios';
 import { Markup } from 'telegraf';
-import { BotContext, UserState, WeatherResponse, WeatherForecastResponse } from '../types';
+import { BotContext, WeatherResponse, WeatherForecastResponse } from '../types';
 import { config } from '../config/env';
+import { CITIES } from '../config/cities';
+import { Lang, t, dateLocale, allLangs } from '../utils/i18n';
 
-export async function showCityMenu(ctx: BotContext): Promise<void> {
-  const cityButtons = [
-    ['Сумы', 'Киев'],
-    ['Харьков', 'Львов'],
-    ['Одесса', 'Днепр'],
-    ['Чернигов', 'Запорожье'],
-    ['Винница', 'Полтава'],
-    ['Черкассы', 'Ивано-Франковск'],
-    ['✍️ Ввести вручную', '🏠 В главное меню']
-  ];
+/** Map a pressed city button (in any language) to the OpenWeather query. */
+export function cityQueryFromButton(text: string): string | undefined {
+  const city = CITIES.find((c) => allLangs(`cities.${c.id}`).includes(text));
+  return city?.query;
+}
 
-  await ctx.reply(
-    '🏙️ *Выберите город для просмотра погоды:*',
-    Markup.keyboard(cityButtons).resize()
-  );
+export function allCityButtons(): string[] {
+  return CITIES.flatMap((c) => allLangs(`cities.${c.id}`));
+}
+
+export async function showCityMenu(ctx: BotContext, lang: Lang): Promise<void> {
+  const names = CITIES.map((c) => t(lang, `cities.${c.id}`));
+  const rows: string[][] = [];
+  for (let i = 0; i < names.length; i += 2) rows.push(names.slice(i, i + 2));
+  rows.push([t(lang, 'buttons.manual_city'), t(lang, 'buttons.main_menu')]);
+
+  await ctx.reply(t(lang, 'weather.choose_city'), Markup.keyboard(rows).resize());
+}
+
+function owmLang(lang: Lang): string {
+  return lang === 'uk' ? 'uk' : 'ru';
 }
 
 /**
- * Ask the user to enter the city name manually.
+ * Current weather for a city.
  */
-export async function handleManualCityInput(ctx: BotContext): Promise<void> {
-  await ctx.reply('📝 Введите название города вручную:');
-}
-
-/**
- * Getting the current weather (for today).
- */
-export async function handleWeatherInput(
-  ctx: BotContext,
-  _userState: UserState,
-  resultMessage: string,
-  _errorMessage: string
-): Promise<void> {
-  if (!ctx.message || !('text' in ctx.message)) {
-    return;
-  }
-
-  const userInputCity = ctx.message.text.trim();
-
-  if (!userInputCity) {
-    await ctx.reply('🌦 Пожалуйста, введите название города.');
+export async function sendCurrentWeather(ctx: BotContext, lang: Lang, cityQuery: string): Promise<void> {
+  const query = cityQuery.trim();
+  if (!query) {
+    await ctx.reply(t(lang, 'weather.enter_city'));
     return;
   }
 
   try {
-    const weatherResponse = await axios.get<WeatherResponse>(
-      'https://api.openweathermap.org/data/2.5/weather',
-      {
-        params: {
-          q: userInputCity,
-          appid: config.apis.weather.key,
-          units: 'metric',
-          lang: 'ru'
-        }
-      }
+    const { data } = await axios.get<WeatherResponse>('https://api.openweathermap.org/data/2.5/weather', {
+      params: { q: query, appid: config.apis.weather.key, units: 'metric', lang: owmLang(lang) },
+      timeout: 10000,
+    });
+
+    await ctx.reply(
+      t(lang, 'weather.result', {
+        city: data.name,
+        temp: Math.round(data.main.temp),
+        feels_like: Math.round(data.main.feels_like),
+        description: data.weather[0]?.description || 'N/A',
+      })
     );
-
-    const weatherData = weatherResponse.data;
-    const finalCityName = weatherData.name;
-    const temp = Math.round(weatherData.main.temp);
-    const feelsLike = Math.round(weatherData.main.feels_like);
-    const description = weatherData.weather[0]?.description || 'N/A';
-
-    const weatherInfo = resultMessage
-      .replace('{city}', finalCityName)
-      .replace('{temp}', temp.toString())
-      .replace('{feels_like}', feelsLike.toString())
-      .replace('{description}', description);
-
-    await ctx.reply(weatherInfo);
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.error('❌ Error when retrieving weather:', errorMessage);
-    await ctx.reply('❌ Город не найден. Проверьте правильность названия или попробуйте ввести на русском языке.');
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('❌ Error when retrieving weather:', message);
+    await ctx.reply(t(lang, 'weather.not_found'));
   }
 }
 
 /**
- * Receive a 3-day weather forecast.
+ * 3-day forecast for a city (one entry per 24 hours).
  */
-export async function handleWeatherForecast(
-  ctx: BotContext,
-  _userState: UserState,
-  _resultMessage: string,
-  _errorMessage: string
-): Promise<void> {
-  if (!ctx.message || !('text' in ctx.message)) {
-    return;
-  }
-
-  const userInputCity = ctx.message.text.trim();
-
-  if (!userInputCity) {
-    await ctx.reply('🌦 Пожалуйста, введите название города для прогноза на 3 дня.');
+export async function sendForecast(ctx: BotContext, lang: Lang, cityQuery: string): Promise<void> {
+  const query = cityQuery.trim();
+  if (!query) {
+    await ctx.reply(t(lang, 'weather.enter_city'));
     return;
   }
 
   try {
-    const forecastResponse = await axios.get<WeatherForecastResponse>(
-      'https://api.openweathermap.org/data/2.5/forecast',
-      {
-        params: {
-          q: userInputCity,
-          appid: config.apis.weather.key,
-          units: 'metric',
-          lang: 'ru',
-          cnt: 24
-        }
-      }
-    );
+    const { data } = await axios.get<WeatherForecastResponse>('https://api.openweathermap.org/data/2.5/forecast', {
+      params: { q: query, appid: config.apis.weather.key, units: 'metric', lang: owmLang(lang), cnt: 24 },
+      timeout: 10000,
+    });
 
-    const forecastData = forecastResponse.data;
-    const city = forecastData.city.name;
-
-    let forecastMessage = `🌦 Прогноз погоды на 3 дня в городе ${city}:\n\n`;
-
-    // We take data every 8 blocks (24 hours / 3 hours = 8)
-    for (let i = 0; i < forecastData.list.length; i += 8) {
-      const day = forecastData.list[i];
-      const date = new Date(day.dt * 1000).toLocaleDateString('ru-RU');
-      const temp = Math.round(day.main.temp);
-      const feelsLike = Math.round(day.main.feels_like);
-      const description = day.weather[0]?.description || 'N/A';
-
-      forecastMessage += `📅 **${date}**:\n`;
-      forecastMessage += `🌡 Температура: ${temp}°C\n`;
-      forecastMessage += `🤔 Ощущается как: ${feelsLike}°C\n`;
-      forecastMessage += `☁️ ${description}\n\n`;
+    const parts = [t(lang, 'weather.forecast_title', { city: data.city.name })];
+    // Every 8th entry = 24 hours (entries are 3 hours apart)
+    for (let i = 0; i < data.list.length; i += 8) {
+      const day = data.list[i];
+      parts.push(
+        t(lang, 'weather.forecast_day', {
+          date: new Date(day.dt * 1000).toLocaleDateString(dateLocale(lang), { timeZone: config.timezone }),
+          temp: Math.round(day.main.temp),
+          feels_like: Math.round(day.main.feels_like),
+          description: day.weather[0]?.description || 'N/A',
+        })
+      );
     }
 
-    await ctx.reply(forecastMessage);
+    await ctx.reply(parts.join('\n\n'));
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.error('❌ Error when receiving weather forecast', errorMessage);
-    await ctx.reply('❌ Город не найден. Проверьте правильность названия или попробуйте ввести на Кириллице.');
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('❌ Error when receiving weather forecast:', message);
+    await ctx.reply(t(lang, 'weather.not_found'));
   }
 }
-

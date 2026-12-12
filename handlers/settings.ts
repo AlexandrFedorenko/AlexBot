@@ -1,6 +1,8 @@
 import { Context, Markup, Telegraf } from 'telegraf';
 import { InlineKeyboardButton } from 'telegraf/typings/core/types/typegram';
-import { BotContext, Texts, User } from '../types';
+import { BotContext, User } from '../types';
+import { allLangs, t } from '../utils/i18n';
+import { getLang } from '../services/prefs.service';
 import { config } from '../config/env';
 import { BROADCASTS, BroadcastDefinition, formatBroadcastTime, getBroadcastDefinition } from '../config/broadcasts';
 import { loadUsers } from '../services/users.service';
@@ -301,18 +303,18 @@ export async function handleSettingsText(ctx: BotContext): Promise<boolean> {
   return true;
 }
 
-export function registerSettingsHandlers(bot: Telegraf, texts: Texts): void {
-  bot.hears(texts.buttons.settings, async (ctx) => {
+export function registerSettingsHandlers(bot: Telegraf): void {
+  bot.hears(allLangs('buttons.settings'), async (ctx) => {
     if (!isAdmin(ctx)) {
-      await ctx.reply(texts.messages.no_permission);
+      await ctx.reply(t(await getLang(ctx.from.id), 'common.no_permission'));
       return;
     }
     await showSettingsMenu(ctx);
   });
 
-  bot.hears(texts.buttons.test_broadcast, async (ctx) => {
+  bot.hears(allLangs('buttons.test_broadcast'), async (ctx) => {
     if (!isAdmin(ctx)) {
-      await ctx.reply(texts.messages.no_permission);
+      await ctx.reply(t(await getLang(ctx.from.id), 'common.no_permission'));
       return;
     }
     await showBroadcastList(ctx, 'test');
@@ -321,7 +323,7 @@ export function registerSettingsHandlers(bot: Telegraf, texts: Texts): void {
   // Only the admin may press settings / test buttons
   bot.action(/^(st|ts):/, async (ctx, next) => {
     if (!isAdmin(ctx)) {
-      await ctx.answerCbQuery(texts.messages.no_permission, { show_alert: true });
+      await ctx.answerCbQuery(t(await getLang(ctx.from?.id), 'common.no_permission'), { show_alert: true });
       return;
     }
     await next();

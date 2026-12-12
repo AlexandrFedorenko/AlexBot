@@ -1,346 +1,262 @@
 import { Telegraf, Markup } from 'telegraf';
-import { BotContext, Texts, ZodiacSign } from '../types';
+import { BotContext, ZodiacSign } from '../types';
 import { config } from '../config/env';
 import { stateManager } from '../utils/state.manager';
-import { getMainMenuButtons } from '../utils/menu.utils';
-import {
-  showCityMenu,
-  handleManualCityInput,
-  handleWeatherInput,
-  handleWeatherForecast
-} from './weather';
+import { mainMenuKeyboard } from '../utils/menu.utils';
+import { allLangs, keysOf, Lang, LANGS, t } from '../utils/i18n';
+import { allCityButtons, cityQueryFromButton, sendCurrentWeather, sendForecast, showCityMenu } from './weather';
 import { handleCocktail } from './cocktail';
 import { handleRates } from './rates';
 import { getTimeUntilNewYear } from './newyear';
 import { handleListUsers } from './listUsers';
-import { saveUser, loadUsers, deleteUser } from '../services/users.service';
 import { handleHoroscope } from './horoscope';
 import { registerSettingsHandlers, handleSettingsText } from './settings';
+import { registerMagneticHandlers } from './magnetic';
+import { registerSolarHandlers, handleSolarText, cancelSolarSetup } from './solar';
+import { registerMovieHandlers } from './movies';
+import { registerNumerologyHandlers, handleNumerologyText } from './numerology';
+import { registerParcelHandlers, handleParcelText } from './parcels';
+import { saveUser, loadUsers, deleteUser } from '../services/users.service';
+import { getLang, getPrefs, updatePrefs } from '../services/prefs.service';
 
-const cityList = [
-  'Сумы', 'Киев', 'Харьков', 'Львов', 'Одесса', 'Днепр',
-  'Чернигов', 'Запорожье', 'Винница', 'Полтава',
-  'Черкассы', 'Ивано-Франковск'
-];
+async function showMainMenu(ctx: BotContext, lang: Lang, text?: string): Promise<void> {
+  await ctx.reply(text || t(lang, 'start_message'), mainMenuKeyboard(ctx.from!.id, lang));
+}
+
+function languageKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback('🇺🇦 Українська', 'lang:uk'), Markup.button.callback('🇷🇺 Русский', 'lang:ru')],
+  ]);
+}
 
 /**
- * Register all bot handlers
+ * Register all bot handlers. Order matters: specific handlers first,
+ * the generic text handler last.
  */
-export function registerBotHandlers(bot: Telegraf, texts: Texts): void {
-  // Connect user listing logic (admin functionality)
-  handleListUsers(bot, texts, config.bot.adminId);
-
-  // Admin settings: broadcasts, testers, test send (inline buttons)
-  registerSettingsHandlers(bot, texts);
+export function registerBotHandlers(bot: Telegraf): void {
+  const menuButtons = new Set(keysOf('buttons').flatMap((key) => allLangs(`buttons.${key}`)));
+  const exitButtons = [...allLangs('buttons.back_to_main'), ...allLangs('buttons.main_menu'), ...allLangs('buttons.cancel')];
 
   /**
-   * /start command
+   * When a feature waits for typed input (city, birth date, parcel number, broadcast text),
+   * route the text there first, so it is not mistaken for a menu button (e.g. a city name).
    */
-  bot.start(async (ctx: BotContext) => {
-    if (!ctx.from) return;
+  bot.on('text', async (ctx, next) => {
+    const state = stateManager.getUserState(ctx.from.id);
+    const text = ctx.message.text;
+    if ((!state.awaiting && !state.editBroadcastId) || exitButtons.includes(text) || text.startsWith('/')) {
+      return next();
+    }
+    // Pressing another menu button cancels the pending input
+    if (menuButtons.has(text)) {
+      stateManager.updateUserState(ctx.from.id, { awaiting: undefined, editBroadcastId: undefined });
+      return next();
+    }
+    if (await handleSettingsText(ctx)) return;
+    if (await handleSolarText(ctx, text)) return;
+    if (await handleNumerologyText(ctx, text)) return;
+    if (await handleParcelText(ctx, text)) return;
+    return next();
+  });
 
+  // Admin features
+  handleListUsers(bot);
+  registerSettingsHandlers(bot);
+
+  // Feature modules
+  registerMagneticHandlers(bot);
+  registerSolarHandlers(bot);
+  registerMovieHandlers(bot);
+  registerNumerologyHandlers(bot);
+  registerParcelHandlers(bot);
+
+  /**
+   * /start: register the user and show the menu (language picker for new users)
+   */
+  bot.start(async (ctx) => {
     const userId = ctx.from.id;
-    const username = ctx.from.username
-      ? `@${ctx.from.username}`
-      : (ctx.from.first_name || 'noname');
+    const username = ctx.from.username ? `@${ctx.from.username}` : ctx.from.first_name || 'noname';
+    console.log(`User ${username} (${userId}) started the bot.`);
 
-    console.log(`Пользователь ${username} с Telegram ID ${userId} запустил бота.`);
-
-    // Check if there is a user in the database
     try {
       const users = await loadUsers();
-      const isExisting = users.some((u) => Number(u.telegramId) === Number(userId));
-
-      if (!isExisting) {
-        await saveUser({
-          telegramId: userId,
-          username,
-          createdAt: new Date().toISOString(),
-        });
-        console.log(`Пользователь ${username} добавлен в Firestore.`);
+      if (!users.some((u) => Number(u.telegramId) === userId)) {
+        await saveUser({ telegramId: userId, username, createdAt: new Date().toISOString() });
+        console.log(`User ${username} added to Firestore.`);
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
       console.error('Error when validating/adding a user in Firestore:', errorMessage);
     }
 
-    const buttons = getMainMenuButtons(userId, texts);
-    await ctx.reply(texts.start_message, Markup.keyboard(buttons).resize());
-  });
-
-  /**
-   * "How long till New Year's Eve" button
-   */
-  bot.hears(texts.buttons.new_year, (ctx: BotContext) => {
-    const newYearMessageTemplate = texts.messages.new_year_time;
-    const timeUntilNewYear = getTimeUntilNewYear(newYearMessageTemplate);
-    ctx.reply(timeUntilNewYear);
-  });
-
-  /**
-   * Today's Weather button
-   */
-  bot.hears(texts.buttons.weather, async (ctx: BotContext) => {
-    if (!ctx.from) return;
-
-    const userId = ctx.from.id;
-    stateManager.updateUserState(userId, {
-      weatherState: 'today',
-      previousWeatherState: 'today'
-    });
-
-    await showCityMenu(ctx);
-  });
-
-  /**
-   * 3-day weather button
-   */
-  bot.hears(texts.buttons.weather_3days, async (ctx: BotContext) => {
-    if (!ctx.from) return;
-
-    const userId = ctx.from.id;
-    stateManager.updateUserState(userId, {
-      weatherState: 'forecast',
-      previousWeatherState: 'forecast'
-    });
-
-    await showCityMenu(ctx);
-  });
-
-  /**
-   * Cocktail button
-   */
-  bot.hears(texts.buttons.cocktail, async (ctx: BotContext) => {
-    await handleCocktail(
-      ctx,
-      texts.messages.cocktail_generating,
-      texts.messages.cocktail_error
-    );
-  });
-
-  /**
-   * Currency rates button
-   */
-  bot.hears(texts.buttons.rates, async (ctx: BotContext) => {
-    await handleRates(
-      ctx,
-      texts.messages.rates_generating,
-      texts.messages.rates_result,
-      texts.messages.rates_error
-    );
-  });
-
-  /**
-   * Delete user button (admin)
-   */
-  bot.hears(texts.buttons.remove_user, (ctx: BotContext) => {
-    if (!ctx.from) return;
-
-    const userId = ctx.from.id;
-    if (userId === config.bot.adminId) {
-      stateManager.updateUserState(userId, { removeUserState: true });
-      ctx.reply('Введите username (с @) или имя, как он отображается в базе, для удаления:');
-    } else {
-      ctx.reply(texts.messages.no_permission);
+    stateManager.resetUserState(userId);
+    const prefs = await getPrefs(userId);
+    const lang = await getLang(userId);
+    await showMainMenu(ctx, lang);
+    if (!prefs.lang) {
+      await ctx.reply(t(lang, 'language.choose'), languageKeyboard());
     }
   });
 
   /**
-   * To main menu button
+   * Language
    */
-  bot.hears(texts.buttons.back_to_main, (ctx: BotContext) => {
-    if (!ctx.from) return;
+  bot.hears(allLangs('buttons.language'), async (ctx) => {
+    await ctx.reply(t(await getLang(ctx.from.id), 'language.choose'), languageKeyboard());
+  });
 
-    const userId = ctx.from.id;
-    stateManager.resetUserState(userId);
-
-    const buttons = getMainMenuButtons(userId, texts);
-    ctx.reply(texts.start_message, Markup.keyboard(buttons).resize());
+  bot.action(/^lang:(uk|ru)$/, async (ctx) => {
+    const lang = ctx.match[1] as Lang;
+    if (!LANGS.includes(lang)) return;
+    await updatePrefs(ctx.from!.id, { lang });
+    await ctx.answerCbQuery();
+    await ctx.editMessageText(t(lang, 'language.changed')).catch(() => undefined);
+    await showMainMenu(ctx, lang);
   });
 
   /**
-   * Horoscope button
+   * Back / main menu / cancel
    */
-  bot.hears(texts.buttons.horoscope, async (ctx: BotContext) => {
-    if (!ctx.from) return;
-
-    const userId = ctx.from.id;
-    stateManager.updateUserState(userId, { horoscopeMenu: true });
-
-    const zodiacButtons = [
-      [texts.zodiac_buttons.aries, texts.zodiac_buttons.taurus],
-      [texts.zodiac_buttons.gemini, texts.zodiac_buttons.cancer],
-      [texts.zodiac_buttons.leo, texts.zodiac_buttons.virgo],
-      [texts.zodiac_buttons.libra, texts.zodiac_buttons.scorpio],
-      [texts.zodiac_buttons.sagittarius, texts.zodiac_buttons.capricorn],
-      [texts.zodiac_buttons.aquarius, texts.zodiac_buttons.pisces],
-      [texts.buttons.back_to_main]
-    ];
-
-    await ctx.reply(
-      texts.messages.horoscope_prompt,
-      Markup.keyboard(zodiacButtons).resize()
-    );
+  bot.hears(exitButtons, async (ctx) => {
+    stateManager.resetUserState(ctx.from.id);
+    cancelSolarSetup(ctx.from.id);
+    await showMainMenu(ctx, await getLang(ctx.from.id));
   });
 
   /**
-   * Handling zodiac sign buttons
+   * New Year countdown
    */
-  bot.hears([
-    texts.zodiac_buttons.aries,
-    texts.zodiac_buttons.taurus,
-    texts.zodiac_buttons.gemini,
-    texts.zodiac_buttons.cancer,
-    texts.zodiac_buttons.leo,
-    texts.zodiac_buttons.virgo,
-    texts.zodiac_buttons.libra,
-    texts.zodiac_buttons.scorpio,
-    texts.zodiac_buttons.sagittarius,
-    texts.zodiac_buttons.capricorn,
-    texts.zodiac_buttons.aquarius,
-    texts.zodiac_buttons.pisces
-  ], async (ctx: BotContext) => {
-    if (!ctx.from || !ctx.message || !('text' in ctx.message)) return;
+  bot.hears(allLangs('buttons.new_year'), async (ctx) => {
+    await ctx.reply(getTimeUntilNewYear(await getLang(ctx.from.id)));
+  });
 
-    const userId = ctx.from.id;
-    const userState = stateManager.getUserState(userId);
+  /**
+   * Weather
+   */
+  bot.hears(allLangs('buttons.weather'), async (ctx) => {
+    stateManager.updateUserState(ctx.from.id, { weatherState: 'today', previousWeatherState: 'today' });
+    await showCityMenu(ctx, await getLang(ctx.from.id));
+  });
 
-    if (!userState.horoscopeMenu) {
-      await ctx.reply('❌ Пожалуйста, используйте кнопку "🔮 Гороскоп", чтобы выбрать знак зодиака.');
+  bot.hears(allLangs('buttons.weather_3days'), async (ctx) => {
+    stateManager.updateUserState(ctx.from.id, { weatherState: 'forecast', previousWeatherState: 'forecast' });
+    await showCityMenu(ctx, await getLang(ctx.from.id));
+  });
+
+  bot.hears(allLangs('buttons.manual_city'), async (ctx) => {
+    stateManager.updateUserState(ctx.from.id, { weatherState: 'manual_input' });
+    await ctx.reply(t(await getLang(ctx.from.id), 'weather.manual_prompt'));
+  });
+
+  bot.hears(allCityButtons(), async (ctx) => {
+    const lang = await getLang(ctx.from.id);
+    const query = cityQueryFromButton(ctx.message.text) || ctx.message.text;
+    const state = stateManager.getUserState(ctx.from.id);
+    if (state.weatherState === 'forecast') {
+      await sendForecast(ctx, lang, query);
+    } else {
+      await sendCurrentWeather(ctx, lang, query);
+    }
+  });
+
+  /**
+   * Cocktail and rates
+   */
+  bot.hears(allLangs('buttons.cocktail'), async (ctx) => {
+    await handleCocktail(ctx, await getLang(ctx.from.id));
+  });
+
+  bot.hears(allLangs('buttons.rates'), async (ctx) => {
+    await handleRates(ctx, await getLang(ctx.from.id));
+  });
+
+  /**
+   * Horoscope
+   */
+  const signs = keysOf('zodiac_buttons') as ZodiacSign[];
+
+  bot.hears(allLangs('buttons.horoscope'), async (ctx) => {
+    const lang = await getLang(ctx.from.id);
+    stateManager.updateUserState(ctx.from.id, { horoscopeMenu: true });
+    const names = signs.map((s) => t(lang, `zodiac_buttons.${s}`));
+    const rows: string[][] = [];
+    for (let i = 0; i < names.length; i += 2) rows.push(names.slice(i, i + 2));
+    rows.push([t(lang, 'buttons.back_to_main')]);
+    await ctx.reply(t(lang, 'horoscope.prompt'), Markup.keyboard(rows).resize());
+  });
+
+  bot.hears(
+    signs.flatMap((s) => allLangs(`zodiac_buttons.${s}`)),
+    async (ctx) => {
+      const lang = await getLang(ctx.from.id);
+      if (!stateManager.getUserState(ctx.from.id).horoscopeMenu) {
+        await ctx.reply(t(lang, 'horoscope.use_button'));
+        return;
+      }
+      const sign = signs.find((s) => allLangs(`zodiac_buttons.${s}`).includes(ctx.message.text));
+      if (sign) {
+        await handleHoroscope(ctx, lang, sign);
+        stateManager.updateUserState(ctx.from.id, { horoscopeMenu: false });
+        await showMainMenu(ctx, lang, '⬇️');
+      }
+    }
+  );
+
+  /**
+   * Remove user (admin)
+   */
+  bot.hears(allLangs('buttons.remove_user'), async (ctx) => {
+    const lang = await getLang(ctx.from.id);
+    if (ctx.from.id !== config.bot.adminId) {
+      await ctx.reply(t(lang, 'common.no_permission'));
       return;
     }
-
-    const signMap: Record<string, ZodiacSign> = {
-      [texts.zodiac_buttons.aries]: 'aries',
-      [texts.zodiac_buttons.taurus]: 'taurus',
-      [texts.zodiac_buttons.gemini]: 'gemini',
-      [texts.zodiac_buttons.cancer]: 'cancer',
-      [texts.zodiac_buttons.leo]: 'leo',
-      [texts.zodiac_buttons.virgo]: 'virgo',
-      [texts.zodiac_buttons.libra]: 'libra',
-      [texts.zodiac_buttons.scorpio]: 'scorpio',
-      [texts.zodiac_buttons.sagittarius]: 'sagittarius',
-      [texts.zodiac_buttons.capricorn]: 'capricorn',
-      [texts.zodiac_buttons.aquarius]: 'aquarius',
-      [texts.zodiac_buttons.pisces]: 'pisces'
-    };
-
-    const selectedSign = signMap[ctx.message.text];
-    if (selectedSign) {
-      await handleHoroscope(ctx, selectedSign, 'today', texts.messages.horoscope_error);
-      stateManager.updateUserState(userId, { horoscopeMenu: false });
-    } else {
-      await ctx.reply('❌ Неправильный выбор знака зодиака.');
-    }
+    stateManager.updateUserState(ctx.from.id, { removeUserState: true });
+    await ctx.reply(t(lang, 'admin.remove_prompt'));
   });
 
   /**
-   * Button "✍️ Enter manually" (in the weather menu)
+   * Free text: routed to whichever feature is waiting for input
    */
-  bot.hears('✍️ Ввести вручную', (ctx: BotContext) => {
-    if (!ctx.from) return;
-
+  bot.on('text', async (ctx) => {
     const userId = ctx.from.id;
-    stateManager.updateUserState(userId, { weatherState: 'manual_input' });
+    const text = ctx.message.text;
 
-    handleManualCityInput(ctx);
-  });
+    const state = stateManager.getUserState(userId);
+    const lang = await getLang(userId);
 
-  bot.hears('🏠 В главное меню', (ctx: BotContext) => {
-    if (!ctx.from) return;
-
-    const userId = ctx.from.id;
-    stateManager.resetUserState(userId);
-
-    const buttons = getMainMenuButtons(userId, texts);
-    ctx.reply(texts.start_message, Markup.keyboard(buttons).resize());
-  });
-
-  /**
-   * City list handler
-   */
-  bot.hears(cityList, async (ctx: BotContext) => {
-    if (!ctx.from) return;
-
-    const userId = ctx.from.id;
-    const userState = stateManager.getUserState(userId);
-
-    if (userState.weatherState === 'forecast') {
-      await handleWeatherForecast(
-        ctx,
-        userState,
-        texts.messages.weather_3days_result,
-        texts.messages.weather_3days_error
-      );
-    } else {
-      await handleWeatherInput(
-        ctx,
-        userState,
-        texts.messages.weather_result,
-        texts.messages.weather_error
-      );
-    }
-  });
-
-  /**
-   * Text message handler
-   */
-  bot.on('text', async (ctx: BotContext) => {
-    if (!ctx.from || !ctx.message || !('text' in ctx.message)) return;
-
-    // Admin is editing a broadcast text
-    if (await handleSettingsText(ctx)) return;
-
-    const userId = ctx.from.id;
-    const userState = stateManager.getUserState(userId);
-
-    if (userState.removeUserState) {
-      const usernameToRemove = ctx.message.text.trim().toLowerCase();
-
-      try {
-        const users = await loadUsers();
-        const userFound = users.find((u) =>
-          u.username.toLowerCase() === usernameToRemove
-        );
-
-        if (!userFound) {
-          await ctx.reply('Пользователь с таким username не найден в базе.');
-        } else {
-          if (userFound.docId) {
-            await deleteUser(userFound.docId);
-            await ctx.reply(`Пользователь ${userFound.username} удалён.`);
-          } else {
-            await ctx.reply('Ошибка: не найден docId пользователя.');
-          }
-        }
-      } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-        console.error('Error when deleting a user from Firestore:', errorMessage);
-        await ctx.reply('Произошла ошибка при удалении пользователя.');
-      }
-
+    if (state.removeUserState && userId === config.bot.adminId) {
       stateManager.updateUserState(userId, { removeUserState: false });
+      await removeUser(ctx, lang, text);
       return;
     }
 
-    if (userState.weatherState === 'manual_input') {
-      if (userState.previousWeatherState === 'forecast') {
-        await handleWeatherForecast(
-          ctx,
-          userState,
-          texts.messages.weather_3days_result,
-          texts.messages.weather_3days_error
-        );
+    if (state.weatherState === 'manual_input') {
+      if (state.previousWeatherState === 'forecast') {
+        await sendForecast(ctx, lang, text);
       } else {
-        await handleWeatherInput(
-          ctx,
-          userState,
-          texts.messages.weather_result,
-          texts.messages.weather_error
-        );
+        await sendCurrentWeather(ctx, lang, text);
       }
-      return;
     }
   });
 }
 
+async function removeUser(ctx: BotContext, lang: Lang, input: string): Promise<void> {
+  const usernameToRemove = input.trim().toLowerCase();
+  try {
+    const users = await loadUsers();
+    const userFound = users.find((u) => String(u.username).toLowerCase() === usernameToRemove);
+    if (!userFound) {
+      await ctx.reply(t(lang, 'admin.remove_not_found'));
+    } else if (!userFound.docId) {
+      await ctx.reply(t(lang, 'admin.remove_no_doc'));
+    } else {
+      await deleteUser(userFound.docId);
+      await ctx.reply(t(lang, 'admin.remove_done', { username: userFound.username }));
+    }
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+    console.error('Error when deleting a user from Firestore:', errorMessage);
+    await ctx.reply(t(lang, 'admin.remove_error'));
+  }
+}
