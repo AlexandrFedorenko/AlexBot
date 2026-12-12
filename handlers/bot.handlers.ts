@@ -15,6 +15,7 @@ import { getTimeUntilNewYear } from './newyear';
 import { handleListUsers } from './listUsers';
 import { saveUser, loadUsers, deleteUser } from '../services/users.service';
 import { handleHoroscope } from './horoscope';
+import { registerSettingsHandlers, handleSettingsText } from './settings';
 
 const cityList = [
   'Сумы', 'Киев', 'Харьков', 'Львов', 'Одесса', 'Днепр',
@@ -28,6 +29,9 @@ const cityList = [
 export function registerBotHandlers(bot: Telegraf, texts: Texts): void {
   // Connect user listing logic (admin functionality)
   handleListUsers(bot, texts, config.bot.adminId);
+
+  // Admin settings: broadcasts, testers, test send (inline buttons)
+  registerSettingsHandlers(bot, texts);
 
   /**
    * /start command
@@ -283,6 +287,9 @@ export function registerBotHandlers(bot: Telegraf, texts: Texts): void {
    */
   bot.on('text', async (ctx: BotContext) => {
     if (!ctx.from || !ctx.message || !('text' in ctx.message)) return;
+
+    // Admin is editing a broadcast text
+    if (await handleSettingsText(ctx)) return;
 
     const userId = ctx.from.id;
     const userState = stateManager.getUserState(userId);

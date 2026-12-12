@@ -13,7 +13,8 @@ export function getMainMenuButtons(userId: number, texts: Texts): string[][] {
 
   if (userId === config.bot.adminId) {
     buttons.push(
-      [texts.buttons.remove_user, texts.buttons.list_recipients]
+      [texts.buttons.remove_user, texts.buttons.list_recipients],
+      [texts.buttons.settings, texts.buttons.test_broadcast]
     );
   }
 

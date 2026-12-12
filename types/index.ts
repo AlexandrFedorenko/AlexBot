@@ -22,6 +22,24 @@ export interface UserState {
   previousWeatherState?: WeatherState;
   horoscopeMenu?: boolean;
   removeUserState?: boolean;
+  /** id of the broadcast whose text the admin is editing */
+  editBroadcastId?: string;
+}
+
+// Broadcast settings types
+export type BroadcastAudience = 'all' | 'testers';
+
+export interface BroadcastOverride {
+  enabled?: boolean;
+  audience?: BroadcastAudience;
+  /** Custom text; when absent the default text is used */
+  text?: string;
+}
+
+export interface BotSettings {
+  /** Telegram IDs of users who receive "testers only" broadcasts */
+  testers: number[];
+  broadcasts: Record<string, BroadcastOverride>;
 }
 
 // Texts types
@@ -34,6 +52,7 @@ export interface Texts {
     cocktail: string;
     remove_user: string;
     test_broadcast: string;
+    settings: string;
     list_recipients: string;
     rates: string;
     link_wallet: string;

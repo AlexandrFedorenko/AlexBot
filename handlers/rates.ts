@@ -17,7 +17,7 @@ export async function handleRates(
   ctx: BotContext,
   generatingMessage: string,
   resultMessage: string,
-  _errorMessage: string
+  errorMessage: string
 ): Promise<void> {
   await ctx.reply(generatingMessage);
 
@@ -65,8 +65,8 @@ export async function handleRates(
 
     await ctx.reply(ratesMessage);
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Course Receipt Error:', errorMessage);
+    const details = error instanceof Error ? error.message : 'Unknown error';
+    console.error('Course Receipt Error:', details);
     await ctx.reply(errorMessage);
   }
 }
