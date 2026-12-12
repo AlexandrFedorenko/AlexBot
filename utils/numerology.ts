@@ -142,3 +142,44 @@ export function nameNumbers(fullName: string): NameNumbers | null {
     personality: reduceNumber(consonants || 0),
   };
 }
+
+/* ---------- Money code ---------- */
+
+/**
+ * Money code: four digits from the birth date.
+ *  1) day digits reduced, 2) month digits reduced, 3) year digits reduced,
+ *  4) the sum of the first three reduced. The last digit is the main "money number".
+ */
+export function moneyCode(b: BirthDate): [number, number, number, number] {
+  const day = reduceNumber(b.day, false);
+  const month = reduceNumber(b.month, false);
+  const year = reduceNumber(b.year, false);
+  return [day, month, year, reduceNumber(day + month + year, false)];
+}
+
+/* ---------- Compatibility ---------- */
+
+/** Natural groups: numbers within one group understand each other easily. */
+const COMPAT_GROUPS = [
+  [1, 5, 7],
+  [2, 4, 8],
+  [3, 6, 9],
+];
+
+export type CompatibilityLevel = 'same' | 'high' | 'medium';
+
+export interface Compatibility {
+  first: number;
+  second: number;
+  level: CompatibilityLevel;
+  /** Number of the couple (1-9) */
+  couple: number;
+}
+
+export function compatibility(a: BirthDate, b: BirthDate): Compatibility {
+  const first = reduceNumber(lifePathNumber(a), false);
+  const second = reduceNumber(lifePathNumber(b), false);
+  const group = (n: number) => COMPAT_GROUPS.findIndex((g) => g.includes(n));
+  const level: CompatibilityLevel = first === second ? 'same' : group(first) === group(second) ? 'high' : 'medium';
+  return { first, second, level, couple: reduceNumber(first + second, false) };
+}
