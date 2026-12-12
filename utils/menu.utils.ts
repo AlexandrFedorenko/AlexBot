@@ -10,10 +10,10 @@ export function getMainMenuButtons(userId: number, lang: Lang): string[][] {
   const buttons: string[][] = [
     [b('weather'), b('weather_3days')],
     [b('solar'), b('magnetic')],
-    [b('parcels'), b('rates')],
-    [b('movies'), b('cocktail')],
+    [b('rates'), b('movies')],
     [b('horoscope'), b('numerology')],
-    [b('new_year'), b('language')],
+    [b('cocktail'), b('new_year')],
+    [b('language')],
   ];
 
   if (userId === config.bot.adminId) {

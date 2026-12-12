@@ -9,7 +9,6 @@ import { getUsersWithNotify } from './prefs.service';
 import { isLang, DEFAULT_LANG } from '../utils/i18n';
 import { sendMagneticAlerts } from '../handlers/magnetic';
 import { sendSolarEvening } from '../handlers/solar';
-import { pollParcels } from '../handlers/parcels';
 
 export interface SendReport {
   sent: number;
@@ -123,7 +122,7 @@ function scheduleDaily(hour: number, minute: number, name: string, task: () => P
 }
 
 /**
- * Jobs for per-user features: magnetic storm alerts, evening solar forecast, parcel tracking.
+ * Jobs for per-user features: magnetic storm alerts and evening solar forecast.
  */
 export function initializeFeatureJobs(bot: Telegraf): void {
   // 08:30 — warn about magnetic storms today/tomorrow
@@ -148,18 +147,4 @@ export function initializeFeatureJobs(bot: Telegraf): void {
     );
   });
 
-  // Every 30 minutes — parcel statuses
-  let polling = false;
-  schedule.scheduleJob('*/30 * * * *', async () => {
-    if (polling) return;
-    polling = true;
-    try {
-      await pollParcels(bot);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error('[Scheduler] Parcel polling failed:', message);
-    } finally {
-      polling = false;
-    }
-  });
 }

@@ -25,7 +25,7 @@ export interface UserState {
   /** id of the broadcast whose text the admin is editing */
   editBroadcastId?: string;
   /** Free-text input the bot is waiting for */
-  awaiting?: 'birthdate' | 'full_name' | 'solar_city' | 'parcel_number';
+  awaiting?: 'birthdate' | 'full_name' | 'solar_city';
 }
 
 // Broadcast settings types
