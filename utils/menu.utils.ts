@@ -17,7 +17,7 @@ export function getMainMenuButtons(userId: number, lang: Lang): string[][] {
   ];
 
   if (userId === config.bot.adminId) {
-    buttons.push([b('remove_user'), b('list_recipients')], [b('settings'), b('test_broadcast')]);
+    buttons.push([b('remove_user'), b('list_recipients')], [b('settings'), b('test_broadcast')], [b('stats')]);
   }
 
   return buttons;

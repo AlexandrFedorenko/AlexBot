@@ -15,8 +15,8 @@ Built with TypeScript, [Telegraf](https://telegraf.js.org/) and Firebase Firesto
 | 🧲 Magnetic storms | 3-day Kp-index forecast with storm hours. Optional morning alert when a storm is expected | [NOAA SWPC](https://www.swpc.noaa.gov/) |
 | 💱 Rates | NBU exchange rates, precious metals and popular cryptocurrencies | [NBU](https://bank.gov.ua/), [CoinGecko](https://www.coingecko.com/) |
 | 🎬 What to watch | Random well-rated movie by genre or a trending movie/series, with poster and description | [TMDB](https://www.themoviedb.org/) |
-| 🔮 Horoscope | Daily horoscope by zodiac sign | RapidAPI |
-| 🔢 Numerology | Life path, birthday and personal year/month/day numbers, the Pythagoras square and name numbers | Calculated locally |
+| 🔮 Horoscope | Daily horoscope by zodiac sign, translated to the user's language | [ignio.com](https://ignio.com/) XML export (free, no key); RapidAPI as an optional fallback |
+| 🔢 Numerology | Life path, birthday and personal year/month/day numbers, the Pythagoras square, money code, name numbers and compatibility by two birth dates | Calculated locally |
 | 🧬 Human Design | Full chart from birth date, time and place: type, strategy, authority, profile, definition, incarnation cross, defined and open centers, channels and all planetary gates | Calculated locally with [astronomy-engine](https://github.com/cosinekitty/astronomy); birth place via [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) |
 | 🍹 Cocktail | Random cocktail recipe with photo | [TheCocktailDB](https://www.thecocktaildb.com/) |
 | 📅 New Year | Countdown to New Year | — |
@@ -29,6 +29,7 @@ Available only to the Telegram account set in `ADMIN_ID`:
 - **⚙️ Settings**: view every scheduled holiday broadcast with an exact text preview, enable/disable it, send it to all users or to testers only, and edit or reset its text.
 - **👥 Testers**: choose test recipients with checkboxes.
 - **✉️ Test broadcast**: pick a message, tick recipients, preview and send. Only the selected users receive it.
+- **📊 Statistics**: total and new users, daily/weekly/monthly active users, languages, subscriptions, the most used features and the latest sign-ups.
 - **🎁 Recipients list** and **❌ Remove user**.
 
 ### Scheduled jobs
@@ -87,8 +88,8 @@ All settings are read from environment variables (see [`.env.example`](.env.exam
 | `WEATHER_API_KEY` | ✅ | OpenWeather API key |
 | `NBU_API_URL` | ✅ | NBU exchange rates endpoint |
 | `COINGECKO_API_URL` | ✅ | CoinGecko simple price endpoint |
-| `HOROSCOPE_API_URL`, `HOROSCOPE_API_KEY`, `HOROSCOPE_API_HOST` | ✅ | RapidAPI horoscope settings |
 | `TMDB_API_KEY` | optional | Enables "What to watch" (v3 API key or v4 read access token) |
+| `HOROSCOPE_API_URL`, `HOROSCOPE_API_KEY`, `HOROSCOPE_API_HOST` | optional | RapidAPI horoscope, used only if the free source is unavailable |
 
 \* One of the two Firebase variables is required.
 
@@ -115,6 +116,7 @@ Optional features show a "not configured" message until their key is set.
 | `users` | Registered users (Telegram ID, username, sign-up date) |
 | `user_prefs` | Per-user language, birth date, Human Design birth data, solar station and notification switches (document ID = Telegram ID) |
 | `settings` | Admin broadcast settings and testers (`settings/bot`) |
+| `stats_daily` | Daily usage counters for the admin statistics: active users and feature opens (document ID = date) |
 
 ### Translations
 

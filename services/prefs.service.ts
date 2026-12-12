@@ -84,3 +84,9 @@ export async function getUsersWithNotify(kind: 'magnetic' | 'solar'): Promise<{ 
     return { telegramId, prefs };
   });
 }
+
+/** All stored preferences (for admin statistics). */
+export async function getAllPrefs(): Promise<UserPrefs[]> {
+  const snapshot = await prefsCollection.get();
+  return snapshot.docs.map((doc) => doc.data() as UserPrefs);
+}

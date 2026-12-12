@@ -16,6 +16,7 @@ import { registerSolarHandlers, handleSolarText, cancelSolarSetup } from './sola
 import { registerMovieHandlers } from './movies';
 import { registerNumerologyHandlers, handleNumerologyText } from './numerology';
 import { registerHumanDesignHandlers, handleHumanDesignText } from './humandesign';
+import { registerStatsHandlers, statsMiddleware } from './stats';
 import { saveUser, loadUsers, deleteUser } from '../services/users.service';
 import { getLang, getPrefs, updatePrefs } from '../services/prefs.service';
 
@@ -34,6 +35,9 @@ function languageKeyboard() {
  * the generic text handler last.
  */
 export function registerBotHandlers(bot: Telegraf): void {
+  // Usage statistics for the admin (does not block handling)
+  bot.use(statsMiddleware());
+
   const menuButtons = new Set(keysOf('buttons').flatMap((key) => allLangs(`buttons.${key}`)));
   const exitButtons = [...allLangs('buttons.back_to_main'), ...allLangs('buttons.main_menu'), ...allLangs('buttons.cancel')];
 
@@ -62,6 +66,7 @@ export function registerBotHandlers(bot: Telegraf): void {
   // Admin features
   handleListUsers(bot);
   registerSettingsHandlers(bot);
+  registerStatsHandlers(bot);
 
   // Feature modules
   registerMagneticHandlers(bot);
