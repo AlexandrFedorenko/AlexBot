@@ -1,6 +1,6 @@
 # AlexBot
 
-A Telegram bot for everyday life in Ukraine: weather, solar panel production forecasts, magnetic storm alerts, exchange rates, holiday greetings and a few fun extras. The interface is available in **Ukrainian** and **Russian**, and every user picks their own language, settings and notifications.
+A Telegram bot for everyday life in Ukraine: weather, solar panel production forecasts, magnetic storm alerts, exchange rates, Human Design charts, holiday greetings and a few fun extras. The interface is available in **Ukrainian** and **Russian**, and every user picks their own language, settings and notifications.
 
 Built with TypeScript, [Telegraf](https://telegraf.js.org/) and Firebase Firestore.
 
@@ -16,7 +16,8 @@ Built with TypeScript, [Telegraf](https://telegraf.js.org/) and Firebase Firesto
 | 💱 Rates | NBU exchange rates, precious metals and popular cryptocurrencies | [NBU](https://bank.gov.ua/), [CoinGecko](https://www.coingecko.com/) |
 | 🎬 What to watch | Random well-rated movie by genre or a trending movie/series, with poster and description | [TMDB](https://www.themoviedb.org/) |
 | 🔮 Horoscope | Daily horoscope by zodiac sign | RapidAPI |
-| 🔢 Numerology | Life path number and today's personal day number from the user's birth date | Calculated locally |
+| 🔢 Numerology | Life path, birthday and personal year/month/day numbers, the Pythagoras square and name numbers | Calculated locally |
+| 🧬 Human Design | Full chart from birth date, time and place: type, strategy, authority, profile, definition, incarnation cross, defined and open centers, channels and all planetary gates | Calculated locally with [astronomy-engine](https://github.com/cosinekitty/astronomy); birth place via [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) |
 | 🍹 Cocktail | Random cocktail recipe with photo | [TheCocktailDB](https://www.thecocktaildb.com/) |
 | 📅 New Year | Countdown to New Year | — |
 | 🌐 Language | Switch between Ukrainian and Russian at any time | — |
@@ -112,7 +113,7 @@ Optional features show a "not configured" message until their key is set.
 | Collection | Contents |
 |---|---|
 | `users` | Registered users (Telegram ID, username, sign-up date) |
-| `user_prefs` | Per-user language, birth date, solar station and notification switches (document ID = Telegram ID) |
+| `user_prefs` | Per-user language, birth date, Human Design birth data, solar station and notification switches (document ID = Telegram ID) |
 | `settings` | Admin broadcast settings and testers (`settings/bot`) |
 
 ### Translations

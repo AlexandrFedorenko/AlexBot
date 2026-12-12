@@ -117,8 +117,13 @@ export function ratingKey(specificYield: number): string {
   return 'solar.rating_poor';
 }
 
-export async function geocodeCity(name: string, lang: Lang): Promise<{ lat: number; lon: number; place: string } | null> {
-  const { data } = await axios.get<{ results?: { latitude: number; longitude: number; name: string; admin1?: string }[] }>(
+export async function geocodeCity(
+  name: string,
+  lang: Lang
+): Promise<{ lat: number; lon: number; place: string; timezone?: string } | null> {
+  const { data } = await axios.get<{
+    results?: { latitude: number; longitude: number; name: string; admin1?: string; timezone?: string }[];
+  }>(
     'https://geocoding-api.open-meteo.com/v1/search',
     { params: { name, count: 1, language: lang, format: 'json' }, timeout: 10000 }
   );
@@ -128,5 +133,6 @@ export async function geocodeCity(name: string, lang: Lang): Promise<{ lat: numb
     lat: result.latitude,
     lon: result.longitude,
     place: result.admin1 ? `${result.name}, ${result.admin1}` : result.name,
+    timezone: result.timezone,
   };
 }

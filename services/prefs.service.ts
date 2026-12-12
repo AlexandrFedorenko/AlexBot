@@ -15,11 +15,20 @@ export interface SolarStation {
   azimuth: number | 'ew';
 }
 
+/** Birth data for the Human Design chart */
+export interface BirthData {
+  date: string; // DD.MM.YYYY
+  time: string; // HH:MM, local time at the birth place
+  place: string;
+  timezone: string; // IANA time zone of the birth place
+}
+
 export interface UserPrefs {
   lang?: Lang;
   birthdate?: string; // DD.MM.YYYY
   fullName?: string;
   solar?: SolarStation;
+  humanDesign?: BirthData;
   notify?: {
     magnetic?: boolean;
     solar?: boolean;

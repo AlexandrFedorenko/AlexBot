@@ -15,6 +15,7 @@ import { registerMagneticHandlers } from './magnetic';
 import { registerSolarHandlers, handleSolarText, cancelSolarSetup } from './solar';
 import { registerMovieHandlers } from './movies';
 import { registerNumerologyHandlers, handleNumerologyText } from './numerology';
+import { registerHumanDesignHandlers, handleHumanDesignText } from './humandesign';
 import { saveUser, loadUsers, deleteUser } from '../services/users.service';
 import { getLang, getPrefs, updatePrefs } from '../services/prefs.service';
 
@@ -54,6 +55,7 @@ export function registerBotHandlers(bot: Telegraf): void {
     if (await handleSettingsText(ctx)) return;
     if (await handleSolarText(ctx, text)) return;
     if (await handleNumerologyText(ctx, text)) return;
+    if (await handleHumanDesignText(ctx, text)) return;
     return next();
   });
 
@@ -66,6 +68,7 @@ export function registerBotHandlers(bot: Telegraf): void {
   registerSolarHandlers(bot);
   registerMovieHandlers(bot);
   registerNumerologyHandlers(bot);
+  registerHumanDesignHandlers(bot);
 
   /**
    * /start: register the user and show the menu (language picker for new users)
