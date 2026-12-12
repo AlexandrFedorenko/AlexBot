@@ -26,12 +26,6 @@ export const config = {
     tmdb: {
       key: process.env.TMDB_API_KEY || '',
     },
-    novaPoshta: {
-      key: process.env.NOVA_POSHTA_API_KEY || '',
-    },
-    track17: {
-      key: process.env.TRACK17_API_KEY || '',
-    },
   },
   firebase: {
     serviceAccountKeyPath: process.env.FIREBASE_SERVICE_ACCOUNT_KEY_PATH || '',

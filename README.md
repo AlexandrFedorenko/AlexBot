@@ -1,6 +1,6 @@
 # AlexBot
 
-A Telegram bot for everyday life in Ukraine: weather, solar panel production forecasts, magnetic storm alerts, parcel tracking, exchange rates, holiday greetings and a few fun extras. The interface is available in **Ukrainian** and **Russian**, and every user picks their own language, settings and notifications.
+A Telegram bot for everyday life in Ukraine: weather, solar panel production forecasts, magnetic storm alerts, exchange rates, holiday greetings and a few fun extras. The interface is available in **Ukrainian** and **Russian**, and every user picks their own language, settings and notifications.
 
 Built with TypeScript, [Telegraf](https://telegraf.js.org/) and Firebase Firestore.
 
@@ -13,7 +13,6 @@ Built with TypeScript, [Telegraf](https://telegraf.js.org/) and Firebase Firesto
 | 🌤 Weather | Current weather and a 3-day forecast for popular cities or any city typed by hand | [OpenWeather](https://openweathermap.org/api) |
 | ☀️ Solar | Per-user PV station (location, kWp, tilt, orientation): sunrise/sunset, sun hours, cloud cover, estimated kWh and the best production hours for today and tomorrow. Optional evening forecast for tomorrow | [Open-Meteo](https://open-meteo.com/) |
 | 🧲 Magnetic storms | 3-day Kp-index forecast with storm hours. Optional morning alert when a storm is expected | [NOAA SWPC](https://www.swpc.noaa.gov/) |
-| 📦 Parcels | Track Nova Poshta, Ukrposhta, Meest, AliExpress, Temu and other parcels. Status changes are pushed automatically (can be turned off) | [Nova Poshta API](https://developers.novaposhta.ua/), [17TRACK](https://api.17track.net/) |
 | 💱 Rates | NBU exchange rates, precious metals and popular cryptocurrencies | [NBU](https://bank.gov.ua/), [CoinGecko](https://www.coingecko.com/) |
 | 🎬 What to watch | Random well-rated movie by genre or a trending movie/series, with poster and description | [TMDB](https://www.themoviedb.org/) |
 | 🔮 Horoscope | Daily horoscope by zodiac sign | RapidAPI |
@@ -38,7 +37,6 @@ Available only to the Telegram account set in `ADMIN_ID`:
 | Dec 1, 24, 25, 28 and Jan 1 | Holiday broadcasts (configurable in ⚙️ Settings) |
 | Daily at 08:30 | Magnetic storm alerts for subscribed users |
 | Daily at 20:00 | Tomorrow's solar forecast for subscribed users |
-| Every 30 minutes | Parcel status check and notifications |
 
 ---
 
@@ -89,8 +87,6 @@ All settings are read from environment variables (see [`.env.example`](.env.exam
 | `NBU_API_URL` | ✅ | NBU exchange rates endpoint |
 | `COINGECKO_API_URL` | ✅ | CoinGecko simple price endpoint |
 | `HOROSCOPE_API_URL`, `HOROSCOPE_API_KEY`, `HOROSCOPE_API_HOST` | ✅ | RapidAPI horoscope settings |
-| `NOVA_POSHTA_API_KEY` | optional | Tracks Nova Poshta parcels via the official API. Without it they are tracked through 17TRACK |
-| `TRACK17_API_KEY` | optional | Enables tracking for other carriers. The free plan covers 100 new parcels per month |
 | `TMDB_API_KEY` | optional | Enables "What to watch" (v3 API key or v4 read access token) |
 
 \* One of the two Firebase variables is required.
@@ -117,7 +113,6 @@ Optional features show a "not configured" message until their key is set.
 |---|---|
 | `users` | Registered users (Telegram ID, username, sign-up date) |
 | `user_prefs` | Per-user language, birth date, solar station and notification switches (document ID = Telegram ID) |
-| `parcels` | Tracked parcels with the last known status |
 | `settings` | Admin broadcast settings and testers (`settings/bot`) |
 
 ### Translations

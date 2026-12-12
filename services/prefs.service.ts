@@ -23,8 +23,6 @@ export interface UserPrefs {
   notify?: {
     magnetic?: boolean;
     solar?: boolean;
-    /** Parcel status updates; enabled unless explicitly turned off */
-    parcels?: boolean;
   };
 }
 
