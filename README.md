@@ -89,7 +89,7 @@ All settings are read from environment variables (see [`.env.example`](.env.exam
 | `NBU_API_URL` | ✅ | NBU exchange rates endpoint |
 | `COINGECKO_API_URL` | ✅ | CoinGecko simple price endpoint |
 | `HOROSCOPE_API_URL`, `HOROSCOPE_API_KEY`, `HOROSCOPE_API_HOST` | ✅ | RapidAPI horoscope settings |
-| `NOVA_POSHTA_API_KEY` | optional | Enables Nova Poshta tracking |
+| `NOVA_POSHTA_API_KEY` | optional | Tracks Nova Poshta parcels via the official API. Without it they are tracked through 17TRACK |
 | `TRACK17_API_KEY` | optional | Enables tracking for other carriers. The free plan covers 100 new parcels per month |
 | `TMDB_API_KEY` | optional | Enables "What to watch" (v3 API key or v4 read access token) |
 

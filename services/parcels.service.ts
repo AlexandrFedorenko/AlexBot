@@ -56,8 +56,10 @@ export function isValidNumber(number: string): boolean {
 }
 
 export function detectCarrier(number: string): Carrier {
-  // Nova Poshta waybills: 14 digits starting with 5 or 2 (e.g. 59..., 20...)
-  return /^[25]\d{13}$/.test(number) ? 'np' : '17track';
+  // Nova Poshta waybills: 14 digits starting with 5 or 2 (e.g. 59..., 20...).
+  // Without a Nova Poshta key they are tracked through 17TRACK as well.
+  const isNovaPoshta = /^[25]\d{13}$/.test(number);
+  return isNovaPoshta && config.apis.novaPoshta.key ? 'np' : '17track';
 }
 
 export function isCarrierConfigured(carrier: Carrier): boolean {
