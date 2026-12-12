@@ -44,4 +44,6 @@ admin.initializeApp({
 
 // Export Firestore database instance for use throughout the application
 export const db = admin.firestore();
+// Skip undefined fields instead of failing the whole write
+db.settings({ ignoreUndefinedProperties: true });
 

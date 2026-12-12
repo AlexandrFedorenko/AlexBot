@@ -1,7 +1,7 @@
 {
-  "name": "telegram-bot",
+  "name": "alexbot",
   "version": "1.0.0",
-  "description": "",
+  "description": "Telegram bot with weather, solar panel forecasts, magnetic storm alerts, parcel tracking, holiday broadcasts and more (Ukrainian / Russian UI).",
   "main": "dist/bot.js",
   "scripts": {
     "build": "tsc",
@@ -12,7 +12,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "@vitalets/google-translate-api": "^9.2.0",
     "@types/node": "^20.10.0",

@@ -1,73 +1,48 @@
 import axios from 'axios';
 import { BotContext, CurrencyRate, CryptoResponse } from '../types';
 import { config } from '../config/env';
+import { Lang, t } from '../utils/i18n';
 
-/**
- * Gets the currency rate from the NBU data.
- */
 function getCurrencyRate(currencyData: CurrencyRate[], currencyCode: string): string {
   const currency = currencyData.find((item) => item.cc === currencyCode);
   return currency ? currency.rate.toFixed(2) : 'N/A';
 }
 
 /**
- * Handles request for exchange rates for currencies, precious metals and cryptocurrencies.
+ * Exchange rates for currencies, precious metals and cryptocurrencies.
  */
-export async function handleRates(
-  ctx: BotContext,
-  generatingMessage: string,
-  resultMessage: string,
-  errorMessage: string
-): Promise<void> {
-  await ctx.reply(generatingMessage);
+export async function handleRates(ctx: BotContext, lang: Lang): Promise<void> {
+  await ctx.reply(t(lang, 'rates.generating'));
 
   try {
-    const currencyResponse = await axios.get<CurrencyRate[]>(config.apis.nbu.url);
+    const [currencyResponse, cryptoResponse] = await Promise.all([
+      axios.get<CurrencyRate[]>(config.apis.nbu.url, { timeout: 10000 }),
+      axios.get<CryptoResponse>(config.apis.coingecko.url, {
+        params: { ids: 'bitcoin,ethereum,solana,the-open-network,dogecoin', vs_currencies: 'usd' },
+        timeout: 10000,
+      }),
+    ]);
     const currencyData = currencyResponse.data;
+    const crypto = cryptoResponse.data;
 
-    const cryptoResponse = await axios.get<CryptoResponse>(config.apis.coingecko.url, {
-      params: {
-        ids: 'bitcoin,ethereum,solana,the-open-network,dogecoin',
-        vs_currencies: 'usd'
-      },
-    });
-    const cryptoData = cryptoResponse.data;
-
-    // Getting cryptocurrency data with verification
-    const bitcoin = cryptoData?.bitcoin?.usd || 'N/A';
-    const ethereum = cryptoData?.ethereum?.usd || 'N/A';
-    const solana = cryptoData?.solana?.usd || 'N/A';
-    const toncoin = cryptoData?.['the-open-network']?.usd || 'N/A';
-    const dogecoin = cryptoData?.dogecoin?.usd || 'N/A';
-
-    // Generating data for the message
-    const currencies = `
-- Доллар: ${getCurrencyRate(currencyData, 'USD')} UAH
-- Евро: ${getCurrencyRate(currencyData, 'EUR')} UAH
-- Фунт: ${getCurrencyRate(currencyData, 'GBP')} UAH`;
-
-    const metals = `
-- Золото: ${getCurrencyRate(currencyData, 'XAU')} UAH
-- Серебро: ${getCurrencyRate(currencyData, 'XAG')} UAH
-- Платина: ${getCurrencyRate(currencyData, 'XPT')} UAH`;
-
-    const cryptos = `
-- Биткоин: ${bitcoin} USD
-- Эфир: ${ethereum} USD
-- Солана: ${solana} USD
-- Тонкоин: ${toncoin} USD
-- Доги: ${dogecoin} USD`;
-
-    const ratesMessage = resultMessage
-      .replace('{currencies}', currencies.trim())
-      .replace('{metals}', metals.trim())
-      .replace('{cryptos}', cryptos.trim());
-
-    await ctx.reply(ratesMessage);
+    await ctx.reply(
+      t(lang, 'rates.result', {
+        usd: getCurrencyRate(currencyData, 'USD'),
+        eur: getCurrencyRate(currencyData, 'EUR'),
+        gbp: getCurrencyRate(currencyData, 'GBP'),
+        xau: getCurrencyRate(currencyData, 'XAU'),
+        xag: getCurrencyRate(currencyData, 'XAG'),
+        xpt: getCurrencyRate(currencyData, 'XPT'),
+        btc: crypto?.bitcoin?.usd ?? 'N/A',
+        eth: crypto?.ethereum?.usd ?? 'N/A',
+        sol: crypto?.solana?.usd ?? 'N/A',
+        ton: crypto?.['the-open-network']?.usd ?? 'N/A',
+        doge: crypto?.dogecoin?.usd ?? 'N/A',
+      })
+    );
   } catch (error) {
     const details = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Course Receipt Error:', details);
-    await ctx.reply(errorMessage);
+    console.error('Rates error:', details);
+    await ctx.reply(t(lang, 'rates.error'));
   }
 }
-

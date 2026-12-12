@@ -5,6 +5,11 @@ import { getSettings, resolveBroadcast } from './settings.service';
 import { BROADCASTS, BroadcastDefinition } from '../config/broadcasts';
 import { config } from '../config/env';
 import { getDaysAndMinutesUntilNewYear, getUpcomingNewYear } from '../utils/date.utils';
+import { getUsersWithNotify } from './prefs.service';
+import { isLang, DEFAULT_LANG } from '../utils/i18n';
+import { sendMagneticAlerts } from '../handlers/magnetic';
+import { sendSolarEvening } from '../handlers/solar';
+import { pollParcels } from '../handlers/parcels';
 
 export interface SendReport {
   sent: number;
@@ -98,5 +103,63 @@ export function initializeScheduledMessages(bot: Telegraf): void {
 
     const job = schedule.scheduleJob(rule, () => runBroadcast(bot, def));
     console.log(`[Scheduler] "${def.id}" next run: ${job?.nextInvocation()?.toString() ?? 'n/a'}`);
+  });
+}
+
+function scheduleDaily(hour: number, minute: number, name: string, task: () => Promise<void>): void {
+  const rule = new schedule.RecurrenceRule();
+  rule.hour = hour;
+  rule.minute = minute;
+  rule.second = 0;
+  rule.tz = config.timezone;
+  schedule.scheduleJob(rule, async () => {
+    try {
+      await task();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      console.error(`[Scheduler] ${name} failed:`, message);
+    }
+  });
+}
+
+/**
+ * Jobs for per-user features: magnetic storm alerts, evening solar forecast, parcel tracking.
+ */
+export function initializeFeatureJobs(bot: Telegraf): void {
+  // 08:30 — warn about magnetic storms today/tomorrow
+  scheduleDaily(8, 30, 'Magnetic alerts', async () => {
+    const users = await getUsersWithNotify('magnetic');
+    await sendMagneticAlerts(
+      bot,
+      users.map((u) => ({ telegramId: u.telegramId, lang: isLang(u.prefs.lang) ? u.prefs.lang : DEFAULT_LANG }))
+    );
+  });
+
+  // 20:00 — tomorrow's solar forecast
+  scheduleDaily(20, 0, 'Solar evening forecast', async () => {
+    const users = await getUsersWithNotify('solar');
+    await sendSolarEvening(
+      bot,
+      users.map((u) => ({
+        telegramId: u.telegramId,
+        lang: isLang(u.prefs.lang) ? u.prefs.lang : DEFAULT_LANG,
+        station: u.prefs.solar,
+      }))
+    );
+  });
+
+  // Every 30 minutes — parcel statuses
+  let polling = false;
+  schedule.scheduleJob('*/30 * * * *', async () => {
+    if (polling) return;
+    polling = true;
+    try {
+      await pollParcels(bot);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      console.error('[Scheduler] Parcel polling failed:', message);
+    } finally {
+      polling = false;
+    }
   });
 }

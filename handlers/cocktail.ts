@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { translate } from '@vitalets/google-translate-api';
 import { BotContext } from '../types';
+import { Lang, t } from '../utils/i18n';
 
 interface CocktailResponse {
   drinks: Array<{
@@ -43,7 +44,7 @@ interface CocktailResponse {
 /**
  * Fetches a random cocktail recipe from TheCocktailDB API
  */
-async function fetchCocktail(): Promise<{ name: string; imageUrl: string; recipe: string }> {
+async function fetchCocktail(): Promise<{ name: string; imageUrl: string; ingredients: string[]; instructions: string }> {
   try {
     const response = await axios.get<CocktailResponse>('https://www.thecocktaildb.com/api/json/v1/1/random.php');
     const cocktail = response.data.drinks[0];
@@ -59,12 +60,11 @@ async function fetchCocktail(): Promise<{ name: string; imageUrl: string; recipe
       }
     }
     
-    const recipe = `🍹 ${cocktail.strDrink}\n\n📋 Ингредиенты:\n${ingredients.map(ing => `• ${ing}`).join('\n')}\n\n📝 Инструкция:\n${cocktail.strInstructions}`;
-    
     return {
       name: cocktail.strDrink,
       imageUrl: cocktail.strDrinkThumb,
-      recipe: recipe
+      ingredients,
+      instructions: cocktail.strInstructions,
     };
   } catch (error) {
     console.error('Error fetching cocktail:', error);
@@ -75,27 +75,33 @@ async function fetchCocktail(): Promise<{ name: string; imageUrl: string; recipe
 /**
  * Processes a request for a random cocktail recipe with image.
  */
-export async function handleCocktail(
-  ctx: BotContext,
-  generatingMessage: string,
-  errorMessage: string
-): Promise<void> {
-  await ctx.reply(generatingMessage);
-  
+export async function handleCocktail(ctx: BotContext, lang: Lang): Promise<void> {
+  await ctx.reply(t(lang, 'cocktail.generating'));
+
   try {
-    const cocktailData = await fetchCocktail();
-    
-    // Translate recipe to Russian
-    const { text: translatedRecipe } = await translate(cocktailData.recipe, { to: 'ru' });
-    
-    // Send photo with recipe as caption
-    await ctx.replyWithPhoto(cocktailData.imageUrl, {
-      caption: translatedRecipe
-    });
+    const cocktail = await fetchCocktail();
+
+    // Translate only the dynamic parts; headings come from the locale
+    const source = `${cocktail.ingredients.join('\n')}\n@@@\n${cocktail.instructions}`;
+    const { text } = await translate(source, { to: lang });
+    const [ingredientsText, instructionsText] = text.split('@@@').map((part) => part.trim());
+
+    const ingredientsList = (ingredientsText || cocktail.ingredients.join('\n'))
+      .split('\n')
+      .filter((line) => line.trim())
+      .map((line) => `• ${line.trim()}`)
+      .join('\n');
+
+    let caption =
+      `🍹 ${cocktail.name}\n\n${t(lang, 'cocktail.ingredients')}\n${ingredientsList}\n\n` +
+      `${t(lang, 'cocktail.instructions')}\n${instructionsText || cocktail.instructions}`;
+    // Telegram photo captions are limited to 1024 characters
+    if (caption.length > 1024) caption = `${caption.slice(0, 1020)}...`;
+
+    await ctx.replyWithPhoto(cocktail.imageUrl, { caption });
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : 'Unknown error';
     console.error('Error in obtaining a cocktail recipe:', errorMsg);
-    await ctx.reply(errorMessage);
+    await ctx.reply(t(lang, 'cocktail.error'));
   }
 }
-

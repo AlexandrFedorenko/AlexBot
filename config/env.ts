@@ -23,6 +23,15 @@ export const config = {
     coingecko: {
       url: process.env.COINGECKO_API_URL || '',
     },
+    tmdb: {
+      key: process.env.TMDB_API_KEY || '',
+    },
+    novaPoshta: {
+      key: process.env.NOVA_POSHTA_API_KEY || '',
+    },
+    track17: {
+      key: process.env.TRACK17_API_KEY || '',
+    },
   },
   firebase: {
     serviceAccountKeyPath: process.env.FIREBASE_SERVICE_ACCOUNT_KEY_PATH || '',
@@ -30,8 +39,8 @@ export const config = {
 };
 
 // Validate required environment variables
-if (!config.bot.token || isNaN(config.bot.adminId)) {
-  console.error('Error: BOT_API_TOKEN или ADMIN_ID не установлены/некорректны в .env');
+if (!config.bot.token || !config.bot.adminId || isNaN(config.bot.adminId)) {
+  console.error('Error: BOT_API_TOKEN or ADMIN_ID is missing or invalid in .env');
   process.exit(1);
 }
 

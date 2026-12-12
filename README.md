@@ -1,148 +1,144 @@
-# Telegram Bot 🎉
+# AlexBot
 
-This is a Telegram bot for automating tasks and interacting with users. It includes the following features:
-- **Weather** 🌤: Get current weather information for any city.
-- **Motivation** 🌟: Receive motivational quotes.
-- **Currency Rates** 💱: Check up-to-date currency exchange rates.
-- **Horoscope** 🔮: Get daily horoscopes for your zodiac sign.
-- **Admin Features** 🔑: Manage users and send announcements.
+A Telegram bot for everyday life in Ukraine: weather, solar panel production forecasts, magnetic storm alerts, parcel tracking, exchange rates, holiday greetings and a few fun extras. The interface is available in **Ukrainian** and **Russian**, and every user picks their own language, settings and notifications.
+
+Built with TypeScript, [Telegraf](https://telegraf.js.org/) and Firebase Firestore.
 
 ---
 
-## 🚀 Installation and Setup
+## Features
 
-Follow these steps to run the bot locally:
+| Feature | What it does | Data source |
+|---|---|---|
+| 🌤 Weather | Current weather and a 3-day forecast for popular cities or any city typed by hand | [OpenWeather](https://openweathermap.org/api) |
+| ☀️ Solar | Per-user PV station (location, kWp, tilt, orientation): sunrise/sunset, sun hours, cloud cover, estimated kWh and the best production hours for today and tomorrow. Optional evening forecast for tomorrow | [Open-Meteo](https://open-meteo.com/) |
+| 🧲 Magnetic storms | 3-day Kp-index forecast with storm hours. Optional morning alert when a storm is expected | [NOAA SWPC](https://www.swpc.noaa.gov/) |
+| 📦 Parcels | Track Nova Poshta, Ukrposhta, Meest, AliExpress, Temu and other parcels. Status changes are pushed automatically (can be turned off) | [Nova Poshta API](https://developers.novaposhta.ua/), [17TRACK](https://api.17track.net/) |
+| 💱 Rates | NBU exchange rates, precious metals and popular cryptocurrencies | [NBU](https://bank.gov.ua/), [CoinGecko](https://www.coingecko.com/) |
+| 🎬 What to watch | Random well-rated movie by genre or a trending movie/series, with poster and description | [TMDB](https://www.themoviedb.org/) |
+| 🔮 Horoscope | Daily horoscope by zodiac sign | RapidAPI |
+| 🔢 Numerology | Life path number and today's personal day number from the user's birth date | Calculated locally |
+| 🍹 Cocktail | Random cocktail recipe with photo | [TheCocktailDB](https://www.thecocktaildb.com/) |
+| 📅 New Year | Countdown to New Year | — |
+| 🌐 Language | Switch between Ukrainian and Russian at any time | — |
 
-### 1. Clone the repository:
+### Admin tools
+
+Available only to the Telegram account set in `ADMIN_ID`:
+
+- **⚙️ Settings**: view every scheduled holiday broadcast with an exact text preview, enable/disable it, send it to all users or to testers only, and edit or reset its text.
+- **👥 Testers**: choose test recipients with checkboxes.
+- **✉️ Test broadcast**: pick a message, tick recipients, preview and send. Only the selected users receive it.
+- **🎁 Recipients list** and **❌ Remove user**.
+
+### Scheduled jobs
+
+| When (bot timezone) | Job |
+|---|---|
+| Dec 1, 24, 25, 28 and Jan 1 | Holiday broadcasts (configurable in ⚙️ Settings) |
+| Daily at 08:30 | Magnetic storm alerts for subscribed users |
+| Daily at 20:00 | Tomorrow's solar forecast for subscribed users |
+| Every 30 minutes | Parcel status check and notifications |
+
+---
+
+## Getting started
+
+### Requirements
+
+- Node.js 18 or newer
+- A Telegram bot token from [@BotFather](https://t.me/BotFather)
+- A Firebase project with Firestore enabled and a service account key
+
+### Installation
+
 ```bash
 git clone https://github.com/AlexandrFedorenko/AlexBot.git
 cd AlexBot
-```
-
-### 2. Install dependencies:
-Ensure you have Node.js version 14 or higher installed.
-```bash
 npm install
+cp .env.example .env   # then fill in your values
 ```
 
-### 3. Configure environment variables:
-Create a `.env` file in the project's root directory and add the following:
-```
-BOT_API_TOKEN=your_bot_token_from_BotFather
-ADMIN_ID=your_telegram_id
-WEATHER_API_KEY=your_weather_token
-NBU_API_URL=https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json
-COINGECKO_API_URL=https://api.coingecko.com/api/v3/simple/price
-SECRET_KEY=your_secure_key_32_characters
-HOROSCOPE_API_URL=https://horoscope19.p.rapidapi.com/get-horoscope/daily
-HOROSCOPE_API_KEY=your_horoscope_api_key
-HOROSCOPE_API_HOST=horoscope19.p.rapidapi.com
-FIREBASE_SERVICE_ACCOUNT_KEY_PATH=path_to_your_firebase_key.json
-WEBHOOK_DOMAIN=your_webhook_domain
-PORT=3000
-TIMEZONE=Europe/Berlin
-```
+### Running
 
-> **Important:** The `SECRET_KEY` must be exactly 32 characters long. It is used for encrypting and decrypting the data.
-
-### 4. Start the bot:
 ```bash
-node bot.js
+# Development (TypeScript directly)
+npm run dev
+
+# Production
+npm run build
+npm start
 ```
 
-For production environments, you can use PM2:
+The bot uses long polling, so it does not need a public URL. Run it from the project root: translations are loaded from `./locales`.
+
+---
+
+## Configuration
+
+All settings are read from environment variables (see [`.env.example`](.env.example)).
+
+| Variable | Required | Description |
+|---|---|---|
+| `BOT_API_TOKEN` | ✅ | Telegram bot token |
+| `ADMIN_ID` | ✅ | Numeric Telegram ID of the admin |
+| `TIMEZONE` | ✅ | Timezone for all schedules, e.g. `Europe/Kyiv`. Defaults to UTC |
+| `FIREBASE_SERVICE_ACCOUNT_KEY_PATH` | ✅* | Path to the Firebase service account JSON file |
+| `FIREBASE_SERVICE_ACCOUNT_KEY` | ✅* | The whole service account JSON in one variable (alternative to the path) |
+| `WEATHER_API_KEY` | ✅ | OpenWeather API key |
+| `NBU_API_URL` | ✅ | NBU exchange rates endpoint |
+| `COINGECKO_API_URL` | ✅ | CoinGecko simple price endpoint |
+| `HOROSCOPE_API_URL`, `HOROSCOPE_API_KEY`, `HOROSCOPE_API_HOST` | ✅ | RapidAPI horoscope settings |
+| `NOVA_POSHTA_API_KEY` | optional | Enables Nova Poshta tracking |
+| `TRACK17_API_KEY` | optional | Enables tracking for other carriers. The free plan covers 100 new parcels per month |
+| `TMDB_API_KEY` | optional | Enables "What to watch" (v3 API key or v4 read access token) |
+
+\* One of the two Firebase variables is required.
+
+Optional features show a "not configured" message until their key is set.
+
+---
+
+## Project structure
+
+```
+├── bot.ts                  # Entry point: bot setup, error handler, schedulers
+├── config/                 # Environment, broadcast schedule, city list
+├── handlers/               # Telegram handlers, one file per feature
+├── services/               # Firestore, external APIs and scheduled jobs
+├── locales/                # uk.json and ru.json with all user-facing texts
+├── utils/                  # i18n, menus, state, date and numerology helpers
+└── types/                  # Shared TypeScript types
+```
+
+### Firestore collections
+
+| Collection | Contents |
+|---|---|
+| `users` | Registered users (Telegram ID, username, sign-up date) |
+| `user_prefs` | Per-user language, birth date, solar station and notification switches (document ID = Telegram ID) |
+| `parcels` | Tracked parcels with the last known status |
+| `settings` | Admin broadcast settings and testers (`settings/bot`) |
+
+### Translations
+
+Every user-facing text lives in `locales/uk.json` and `locales/ru.json`. To change a text or button label, edit both files; keys must match. Placeholders such as `{city}` are filled in by the code.
+
+---
+
+## Deployment notes
+
+- Set `TIMEZONE=Europe/Kyiv` on the server, otherwise scheduled messages use UTC.
+- Keep the Firebase key out of the repository (`.gitignore` already excludes common key file names).
+- A process manager such as PM2, Docker or Coolify is recommended for production:
+
 ```bash
-npm install -g pm2
-pm start bot.js --name telegram_bot
+npm run build
+pm2 start dist/bot.js --name alexbot
 ```
 
 ---
 
-## 🔧 Main Commands
+## License
 
-- `/start` — Start the bot and display the menu.
-- `/weather` — Get weather information.
-- `/motivation` — Receive a motivational quote.
-- `/rates` — Get current currency exchange rates.
-- `/horoscope` — View your daily horoscope.
-- `/remove_user` — (Admin only) Remove a user from the system.
-- `/list_recipients` — (Admin only) View all registered users.
-
----
-
-## 📜 Environment Variables
-
-To configure the bot, you'll need the following environment variables:
-
-### `.env.example`
-```plaintext
-BOT_API_TOKEN=your_bot_token_from_BotFather
-ADMIN_ID=your_telegram_id
-WEATHER_API_KEY=your_weather_token
-NBU_API_URL=https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json
-COINGECKO_API_URL=https://api.coingecko.com/api/v3/simple/price
-SECRET_KEY=your_secure_key_32_characters
-HOROSCOPE_API_URL=https://horoscope19.p.rapidapi.com/get-horoscope/daily
-HOROSCOPE_API_KEY=your_horoscope_api_key
-HOROSCOPE_API_HOST=horoscope19.p.rapidapi.com
-FIREBASE_SERVICE_ACCOUNT_KEY_PATH=path_to_your_firebase_key.json
-WEBHOOK_DOMAIN=your_webhook_domain
-PORT=3000
-TIMEZONE=Europe/Berlin
-```
-
-Copy this template and rename it to `.env` to set up your local environment.
-
----
-
-## 🌐 Webhook Configuration
-
-For production use, it's recommended to set up a webhook:
-```bash
-node bot.js --webhook
-```
-
-Ensure your webhook domain and port are correctly configured in the `.env` file.
-
----
-
-## 🔐 Working with Firebase Database
-
-All user data is securely stored in **Firebase Firestore**. Make sure your `FIREBASE_SERVICE_ACCOUNT_KEY_PATH` points to the correct service account JSON file provided by Firebase.
-
-### Firebase Setup:
-1. Go to your Firebase Console.
-2. Create or select a project.
-3. Download the service account JSON file.
-4. Place it in your project root and update the `.env` variable:
-```plaintext
-FIREBASE_SERVICE_ACCOUNT_KEY_PATH=./your_firebase_key.json
-```
-
-### Managing Users via Bot
-- Use `/list_recipients` to view all registered users.
-- Use `/remove_user` to remove a user from the database.
-
----
-
-## 🤝 Contribution
-
-We welcome contributions and suggestions! To contribute:
-1. Fork this repository.
-2. Create a feature branch: `git checkout -b feature-name`.
-3. Commit your changes: `git commit -m "Description of your changes"`.
-4. Push the branch: `git push origin feature-name`.
-5. Open a pull request.
-
----
-
-## 📜 License
-
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-## 🛡️ Support
-
-For any issues, please open an [issue on GitHub](https://github.com/AlexandrFedorenko/AlexBot/issues) or contact the admin directly via Telegram.
-
+[MIT](LICENSE.txt)
