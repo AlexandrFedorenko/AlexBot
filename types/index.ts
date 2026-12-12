@@ -25,7 +25,9 @@ export interface UserState {
   /** id of the broadcast whose text the admin is editing */
   editBroadcastId?: string;
   /** Free-text input the bot is waiting for */
-  awaiting?: 'birthdate' | 'full_name' | 'solar_city';
+  awaiting?: 'birthdate' | 'full_name' | 'solar_city' | 'hd_date' | 'hd_time' | 'hd_place';
+  /** Human Design birth data collected step by step */
+  hdDraft?: { date?: string; time?: string };
 }
 
 // Broadcast settings types
