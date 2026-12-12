@@ -17,6 +17,17 @@ async function startBot(): Promise<void> {
   // Register all handlers
   registerBotHandlers(bot, texts);
 
+  // Global error handler: log and keep the bot running instead of crashing
+  bot.catch(async (err, ctx) => {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    console.error(`[${new Date().toISOString()}] ❌ Error while handling update ${ctx.updateType}:`, errorMessage);
+    try {
+      await ctx.reply('❌ Что-то пошло не так. Попробуйте ещё раз.');
+    } catch {
+      // ignore: chat may be unavailable
+    }
+  });
+
   // Initialize scheduled messages
   initializeScheduledMessages(bot);
 

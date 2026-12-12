@@ -1,84 +1,102 @@
 import schedule from 'node-schedule';
 import { Telegraf } from 'telegraf';
 import { loadUsers } from './users.service';
-import { getNextYear, getNextNewYearDate, getDecember24Date, getDecember25Date, getDecember28Date, getDecember1Date, getDaysAndMinutesUntilNewYear } from '../utils/date.utils';
+import { getSettings, resolveBroadcast } from './settings.service';
+import { BROADCASTS, BroadcastDefinition } from '../config/broadcasts';
+import { config } from '../config/env';
+import { getDaysAndMinutesUntilNewYear, getUpcomingNewYear } from '../utils/date.utils';
 
-export interface ScheduledMessage {
-  date: Date;
-  message: string | (() => string);
+export interface SendReport {
+  sent: number;
+  failed: number;
 }
 
 /**
- * Schedule message to all users
+ * Replace placeholders in a broadcast text with actual values.
  */
-export function scheduleMessage(bot: Telegraf, date: Date, message: string | (() => string)): void {
-  schedule.scheduleJob(date, async () => {
-    console.log(`The dispatch scheduler is running: ${new Date()}`);
+export function renderBroadcastText(text: string, now: Date = new Date()): string {
+  return text
+    .split('{year}').join(String(getUpcomingNewYear(now)))
+    .split('{countdown}').join(getDaysAndMinutesUntilNewYear(now));
+}
 
-    // If message is a function, call it to get dynamic message
-    const finalMessage = typeof message === 'function' ? message() : message;
+/**
+ * Send a message to a list of Telegram IDs, continuing on individual failures.
+ */
+export async function sendToUsers(bot: Telegraf, telegramIds: number[], message: string): Promise<SendReport> {
+  let sent = 0;
+  let failed = 0;
 
+  // Never send the same message twice to one user (duplicates in the database)
+  const uniqueIds = [...new Set(telegramIds.map(Number))];
+
+  for (const telegramId of uniqueIds) {
     try {
-      const users = await loadUsers();
-      console.log(`[Scheduler] Starting broadcast to ${users.length} users`);
-      
-      let successCount = 0;
-      let failCount = 0;
-      
-      for (const user of users) {
-        try {
-          const telegramId = user.telegramId;
-          await bot.telegram.sendMessage(telegramId, finalMessage);
-          console.log(`✓ Message sent to user ${user.username || telegramId}`);
-          successCount++;
-        } catch (userError) {
-          const errorMessage = userError instanceof Error ? userError.message : 'Unknown error';
-          console.error(`✗ Failed to send to user ${user.username || user.telegramId}: ${errorMessage}`);
-          failCount++;
-          // Continue to next user even if this one failed
-        }
-      }
-      
-      console.log(`[Scheduler] Broadcast completed: ${successCount} sent, ${failCount} failed`);
+      await bot.telegram.sendMessage(telegramId, message);
+      sent++;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('Error when loading users for scheduled messages:', errorMessage);
+      console.error(`✗ Failed to send to ${telegramId}: ${errorMessage}`);
+      failed++;
     }
-  });
+    // Stay well below Telegram's limit of ~30 messages per second
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
+  return { sent, failed };
 }
 
 /**
- * Initialize all scheduled messages
+ * Run a scheduled broadcast: reads current settings, picks recipients and sends.
  */
-export function initializeScheduledMessages(bot: Telegraf): void {
-  const nextYear = getNextYear();
+export async function runBroadcast(bot: Telegraf, def: BroadcastDefinition): Promise<void> {
+  console.log(`[Scheduler] Broadcast "${def.id}" triggered at ${new Date().toISOString()}`);
 
-  // Schedule static messages
-  const scheduledMessages: ScheduledMessage[] = [
-    {
-      date: getDecember1Date(),
-      message: () => `До нового року залишилось - ${getDaysAndMinutesUntilNewYear()}`
-    },
-    {
-      date: getDecember28Date(),
-      message: 'Привіт! Нагадуємо, що скоро Новий рік. Готуйтеся до свят! 😉🎆" 🎄'
-    },
-    {
-      date: getDecember24Date(),
-      message: 'Тест: Привіт! Нагадуємо, що скоро Новий рік. Готуйтеся до свят! 😉🎆" 🎄'
-    },
-    {
-      date: getDecember25Date(),
-      message: '🎄✨ З Різдвом Христовим! ✨🎄 Нехай це світле свято принесе у ваш дім радість, затишок і любов. ❤️ Бажаємо вам міцного здоров\'я, душевного спокою та Божої благодаті. 🌟 Нехай у ваших серцях панує віра, надія та любов. 🎁 Мирного неба над головою та щасливых свят! 🕊️🎶'
-    },
-    {
-      date: getNextNewYearDate(),
-      message: `🎆✨ З Новим Роком! ✨🎆 Нехай ${nextYear} рік стане роком щастя, здоров'я та здійснення всіх заповітних мрій! 🥂 Бажаємо вам яскравых моментів, теплих зустрічей, невичерпної енергії для нових звершень та мирного неба над головою. 🌟 Зі святом! 🎄🎁😉`
+  try {
+    const settings = await getSettings(true);
+    const resolved = resolveBroadcast(def, settings);
+
+    if (!resolved.enabled) {
+      console.log(`[Scheduler] Broadcast "${def.id}" is disabled, skipping`);
+      return;
     }
-  ];
 
-  scheduledMessages.forEach(({ date, message }) => {
-    scheduleMessage(bot, date, message);
-  });
+    let recipients: number[];
+    if (resolved.audience === 'testers') {
+      recipients = settings.testers;
+    } else {
+      const users = await loadUsers();
+      recipients = users.map((u) => Number(u.telegramId));
+    }
+
+    if (recipients.length === 0) {
+      console.log(`[Scheduler] Broadcast "${def.id}" has no recipients (${resolved.audience})`);
+      return;
+    }
+
+    const report = await sendToUsers(bot, recipients, renderBroadcastText(resolved.text));
+    console.log(`[Scheduler] Broadcast "${def.id}" completed: ${report.sent} sent, ${report.failed} failed`);
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.error(`[Scheduler] Broadcast "${def.id}" failed:`, errorMessage);
+  }
 }
 
+/**
+ * Schedule all broadcasts as yearly recurring jobs, so they fire every year
+ * and are not lost if the bot is restarted.
+ */
+export function initializeScheduledMessages(bot: Telegraf): void {
+  BROADCASTS.forEach((def) => {
+    const rule = new schedule.RecurrenceRule();
+    rule.month = def.month - 1; // node-schedule months are 0-indexed
+    rule.date = def.day;
+    rule.hour = def.hour;
+    rule.minute = def.minute;
+    rule.second = 0;
+    rule.tz = config.timezone;
+
+    const job = schedule.scheduleJob(rule, () => runBroadcast(bot, def));
+    console.log(`[Scheduler] "${def.id}" next run: ${job?.nextInvocation()?.toString() ?? 'n/a'}`);
+  });
+}
